@@ -1,0 +1,220 @@
+openapi: 3.0.3
+info:
+  title: PharmaTrack - Recetas API
+  version: 1.0.0
+  description: API mínima para emisión de recetas, líneas y dispensaciones.
+servers:
+  - url: http://localhost:8083
+    description: Local
+
+tags:
+  - name: System
+  - name: Recetas
+  - name: Dispensaciones
+
+paths:
+  /healthz:
+    get:
+      tags: [System]
+      summary: Health check
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  /recetas:
+    post:
+      tags: [Recetas]
+      summary: Crear receta (cabecera)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecetaCreate'
+            examples:
+              ejemplo:
+                value:
+                  id_sucursal: 1
+                  nombre_paciente: "Juan Pérez"
+      responses:
+        '201':
+          description: Creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receta'
+    get:
+      tags: [Recetas]
+      summary: Listar / filtrar recetas
+      parameters:
+        - in: query
+          name: estado
+          required: false
+          schema:
+            type: string
+            enum: [NUEVA, VALIDADA, DISPENSADA, ANULADA]
+        - in: query
+          name: desde
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: hasta
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Receta' }
+
+  /recetas/{id_receta}:
+    get:
+      tags: [Recetas]
+      summary: Obtener receta con detalle
+      parameters:
+        - $ref: '#/components/parameters/idReceta'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecetaFull'
+        '404':
+          description: No existe
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /recetas/{id_receta}/detalle:
+    post:
+      tags: [Recetas]
+      summary: Agregar/actualizar línea de receta (upsert)
+      parameters:
+        - $ref: '#/components/parameters/idReceta'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LineaCreate' }
+            examples:
+              ejemplo:
+                value: { id_producto: "P123", cantidad: 2 }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ok' }
+        '404':
+          description: Receta no existe
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /dispensaciones:
+    post:
+      tags: [Dispensaciones]
+      summary: Registrar dispensación
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DispensacionCreate' }
+      responses:
+        '201':
+          description: Registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dispensacion' }
+        '404':
+          description: Receta no existe
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+components:
+  parameters:
+    idReceta:
+      in: path
+      name: id_receta
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+
+  schemas:
+    Health:
+      type: object
+      properties: { status: { type: string, example: ok } }
+
+    Ok:
+      type: object
+      properties: { ok: { type: boolean, example: true } }
+
+    RecetaCreate:
+      type: object
+      required: [id_sucursal]
+      properties:
+        id_sucursal: { type: integer, minimum: 1 }
+        nombre_paciente: { type: string, nullable: true, maxLength: 100 }
+
+    Receta:
+      type: object
+      properties:
+        id_receta: { type: integer }
+        id_sucursal: { type: integer }
+        nombre_paciente: { type: string, nullable: true }
+        fecha_receta: { type: string, format: date-time }
+        estado:
+          type: string
+          enum: [NUEVA, VALIDADA, DISPENSADA, ANULADA]
+
+    LineaCreate:
+      type: object
+      required: [id_producto, cantidad]
+      properties:
+        id_producto: { type: string, minLength: 1, maxLength: 64 }
+        cantidad: { type: integer, minimum: 1 }
+
+    RecetaFull:
+      allOf:
+        - $ref: '#/components/schemas/Receta'
+        - type: object
+          properties:
+            detalle:
+              type: array
+              items:
+                type: object
+                properties:
+                  id_producto: { type: string }
+                  cantidad: { type: integer }
+
+    DispensacionCreate:
+      type: object
+      required: [id_receta]
+      properties:
+        id_receta: { type: integer, minimum: 1 }
+        cantidad_total: { type: integer, nullable: true, minimum: 0 }
+
+    Dispensacion:
+      type: object
+      properties:
+        id: { type: integer }
+        id_receta: { type: integer }
+        fecha_dispensacion: { type: string, format: date-time }
+        cantidad_total: { type: integer, nullable: true }
+
+    Error:
+      type: object
+      properties:
+        detail: { type: string, example: "No existe" }
